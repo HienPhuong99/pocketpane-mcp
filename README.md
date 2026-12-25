@@ -26,7 +26,15 @@ Cùng màn hình trên một iPhone thật (iOS 27.3.1), đếm số ký tự AI
 | Màn hình chính | 6.570 | 3.877 | 1,7 lần |
 | 86 ứng dụng đã cài | 6.381 | 2.585 | 2,5 lần |
 
-Token của cả một yêu cầu giảm ít hơn, vì AI còn đọc lại hướng dẫn và danh sách công cụ ở mỗi bước, và số bước mỗi lần một khác.
+Cả một yêu cầu với AI thật (Claude Haiku, "mở Cài đặt và cho biết phiên bản iOS"), 5 lần mỗi cách, lấy giá trị ở giữa:
+
+| Mỗi yêu cầu | JSON | Một dòng | Giảm |
+|---|---:|---:|---:|
+| Chữ nhận từ iPhone (ký tự) | 13.739 | 4.146 | 70% |
+| Tổng token đầu vào | 55.817 | 45.410 | 19% |
+| Chi phí quy đổi theo giá API | 0,0025 USD | 0,0015 USD | 41% |
+
+Tổng token giảm ít hơn vì AI đọc lại hướng dẫn và danh sách công cụ ở mỗi bước; phần đọc lại đó được tính giá rẻ. Đây mới là một việc ngắn, việc khác có thể cho kết quả khác.
 
 ## Cần có
 
