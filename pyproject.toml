@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pocketpane-mcp"
+version = "0.1.0"
+description = "MCP server that lets an AI control an iPhone from Windows with short text lines instead of screenshots"
+readme = "README.md"
+license = "GPL-3.0-only AND MIT"
+license-files = ["LICENSE", "licenses/*"]
+requires-python = ">=3.11"
+dependencies = ["pymobiledevice3>=11.83,<12", "Pillow"]
+
+[project.scripts]
+pocketpane-mcp = "pocketpane_mcp.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/HienPhuong99/pocketpane-mcp"
+
+[tool.setuptools]
+packages = ["pocketpane_mcp", "pocketpane_mcp.control"]
