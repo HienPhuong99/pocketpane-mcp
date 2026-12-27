@@ -336,7 +336,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "name": "iphone_batch",
         "description": (
-            "Run up to 20 sequential actions (tap, tap_element, swipe, long_press, type_text, "
+            "Run up to 30 sequential actions (tap, tap_element, swipe, long_press, type_text, "
             "press_button, launch_app, terminate_app, open_url, wait_for, sleep) in a single MCP call."
         ),
         "inputSchema": {

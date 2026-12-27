@@ -66,6 +66,10 @@ _KNOWN_SCREENS: dict[tuple[int, int], tuple[int, int, float]] = {
 }
 
 
+# (width, height) in points of an upright iPhone -> scale. 414 x 896 is missing: it exists with both scales
+_KNOWN_POINTS = {(w, h): scale for w, h, scale in _KNOWN_SCREENS.values() if (w, h) != (414, 896)}
+
+
 MSG_WIFI = ("The iPhone was not found over Wi-Fi. It must be on the same Wi-Fi network as this PC and awake "
             "(unlock it once). A cable always works.")
 
@@ -771,6 +775,9 @@ class NativeSession:
                 await tunnel.aclose()
 
     def _ensure_point_size(self, refresh: bool = False) -> tuple[int, int]:
+        if self.point_size is None and not refresh:
+            with contextlib.suppress(Exception):
+                self.list_elements(timeout=4.0)  # sets it, in a tenth of the time
         if self.point_size is None or refresh:
             _, meta = self.screenshot()
             self.point_size = (int(meta["point_width"]), int(meta["point_height"]))
@@ -805,7 +812,7 @@ class NativeSession:
         """Capture PNG screenshot scaled to points (or zoomed to ``region``)."""
         with self._lock:
             self.connect()
-            raw = self._runner.call(self._async_capture_png(), timeout=60.0)  # 5 MB, over a weak Wi-Fi too
+            raw = self._runner.call(self._async_capture_png(), timeout=60.0)  # 8 MB, over a weak Wi-Fi too
             png_bytes, meta = process_screenshot_png(raw, self.product_type, region=region)
             self.point_size = (int(meta["point_width"]), int(meta["point_height"]))
             self.scale = float(meta["scale"])
@@ -1190,6 +1197,8 @@ class NativeSession:
         if not elements:
             return ElementList()
         _, _, width, height = elements[0].frame or (0, 0, *(self.point_size or (math.inf, math.inf)))
+        if self.point_size is None and (width, height) in _KNOWN_POINTS:
+            self.point_size, self.scale = (int(width), int(height)), _KNOWN_POINTS[width, height]
         entries = [element_entry(e, width, height) for e in elements[1:]]
         hits = [e for e in entries if e is not None and element_contains(e, filter_text)]
         found = ElementList(hits[:limit])
@@ -1226,7 +1235,7 @@ class NativeSession:
         with contextlib.suppress(Exception):  # the screen itself was read; do without the rest
             if not others <= self._processes.keys() or "SpringBoard" not in self._processes.values():
                 await self._async_list_processes()
-        axtree.place(elements, {p for p in others if self._processes.get(p, "").startswith("com.apple.WebKit.WebContent")})
+        axtree.place(elements, {p for p in others if self._on_screen(p)})
         springboard = next((p for p, name in self._processes.items() if name == "SpringBoard"), app[0])
         if springboard != app[0] and truncated is None:
             try:
@@ -1240,6 +1249,13 @@ class NativeSession:
         if truncated == "timeout":
             await self._async_close_ax()
         return elements, truncated
+
+    def _on_screen(self, pid: int) -> bool:
+        """The frames of this process's elements are screen points: a web page, the settings of a widget, or the
+        editor of the lock screen (PosterBoard, and a provider for each kind of wallpaper)."""
+        name = self._processes.get(pid, "")
+        return (name.startswith("com.apple.WebKit.WebContent") or name.endswith("PosterProvider")
+                or name in ("PosterBoard", "WidgetConfigurationExtension"))
 
     async def _async_restart_ax_service(self) -> None:
         """It hangs now and then and answers nobody until it is ended; iOS starts it for the next connection.
@@ -1272,6 +1288,8 @@ class NativeSession:
             return None
         if not top:
             return None
+        if not top[0].label and self._processes.get(ref[0]) == "PosterBoard" and (top[0].frame or ())[2:] == self.point_size:
+            return None  # its window, which covers the screen: iOS does not say what is in it
         a, b, f = top[0].label.lower(), entry["label"].lower(), entry["frame"]
         if (a and a in b) or (b and b in a):
             return None
@@ -1354,16 +1372,20 @@ class NativeSession:
         state: str = "appeared",
         timeout: float = 5.0,
     ) -> dict[str, Any]:
-        """Wait until a matching element appears or disappears."""
+        """Wait until a matching element appears, and stands still, or disappears."""
         mode = (state or "appeared").strip().lower()
         if mode not in ("appeared", "disappeared"):
             raise ValueError(f"state must be 'appeared' or 'disappeared', got {state!r}")
         deadline = time.monotonic() + max(0.5, min(30.0, float(timeout)))
+        before = None
         while True:
             elements = self.list_elements(limit=400)
             hit = match_element(elements, text=text, kind=kind, element_id=element_id, match=match, index=0)
             if mode == "appeared" and hit is not None:
-                return {"ok": True, "state": "appeared", "element": hit}
+                # what comes next may go by coordinates, and a sheet that slides in takes no swipes
+                if before == (hit.get("label"), hit.get("point")) or time.monotonic() >= deadline:
+                    return {"ok": True, "state": "appeared", "element": hit}
+                before = hit.get("label"), hit.get("point")
             if mode == "disappeared" and hit is None and not getattr(elements, "truncated", None):
                 return {"ok": True, "state": "disappeared"}
             if time.monotonic() >= deadline:
