@@ -91,7 +91,7 @@ Chương trình khác có MCP thì khai báo một máy chủ stdio với đư�
 
 Các bản này đi qua [WebDriverAgent](https://github.com/appium/WebDriverAgent) (WDA):
 
-1. Tải `WebDriverAgentRunner.ipa` vào thư mục Downloads:
+1. Tải `WebDriverAgentRunner.ipa` vào thư mục Downloads (một phiên bản cố định, có đối chiếu mã SHA-256):
 
    ```powershell
    & "$HOME\pocketpane-mcp\Scripts\python.exe" -m pocketpane_mcp.control get-wda
