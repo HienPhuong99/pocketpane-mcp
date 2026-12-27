@@ -11,7 +11,7 @@ Switch "Wi-Fi" ="1" @392,240
 Cell "Màn hình & Độ sáng" @220,427
 ```
 
-Mỗi dòng là một phần tử: loại, chữ hiện trên màn hình, giá trị (nếu có) và điểm để chạm. AI chạm theo chữ (`iphone_tap_element`) hoặc theo tọa độ (`iphone_tap`), và chỉ chụp ảnh khi chữ không đủ.
+Mỗi dòng là một phần tử: loại, chữ hiện trên màn hình, giá trị (nếu có) và điểm để chạm. AI chạm theo chữ (`iphone_tap_element`) hoặc theo tọa độ (`iphone_tap`), và chỉ chụp ảnh khi chữ không đủ. Nhiều phần tử trùng tên thì máy chủ không chạm mà liệt kê chúng để AI chọn.
 
 Phần này được tách ra từ ứng dụng [PocketPane](https://github.com/HienPhuong99/pocketpane).
 
