@@ -5,6 +5,7 @@ No iPhone needed: a mock WebDriverAgent server runs on 127.0.0.1 and pymobiledev
 calls are replaced by fakes. Run:  python tests/test_wda.py
 """
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -24,7 +25,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from pocketpane_mcp.control import usb, wda as wda_module  # noqa: E402
+from pocketpane_mcp.control import backend, usb, wda as wda_module  # noqa: E402
 from pocketpane_mcp.control import __main__ as cli  # noqa: E402
 from pocketpane_mcp.control.wda import WDA, WDAError  # noqa: E402
 
@@ -400,7 +401,8 @@ class UsbTests(unittest.TestCase):
             seen.append(getattr(req, "full_url", req))
             return FakeResponse(data)
 
-        with mock.patch("urllib.request.urlopen", fake_urlopen):
+        with mock.patch("urllib.request.urlopen", fake_urlopen), \
+                mock.patch.object(usb, "WDA_SHA256", hashlib.sha256(data).hexdigest()):
             path = usb.download_wda_ipa(dest, progress=lambda m: None)
         self.assertEqual(seen, [usb.WDA_RELEASE_URL])
         return path
@@ -440,6 +442,13 @@ class UsbTests(unittest.TestCase):
             dest = Path(tmp) / "WDA.ipa"
             with self.assertRaises(usb.UsbError):
                 self.download(data, dest)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_a_download_that_was_changed_is_not_used(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch("urllib.request.urlopen", lambda *a, **k: FakeResponse(_zip_bytes([(self.APP + "x", b"", None)]))):
+            with self.assertRaisesRegex(usb.UsbError, "not the file"):
+                usb.download_wda_ipa(Path(tmp) / "WDA.ipa", progress=lambda m: None)
             self.assertEqual(list(Path(tmp).iterdir()), [])
 
     def test_children_never_use_pythonw(self):
@@ -606,6 +615,52 @@ class UsbTests(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------- command line
+def source(count, last="Loading"):
+    rows = "".join(f'<XCUIElementTypeCell label="Row {i}" x="0" y="{i}" width="9" height="9"/>' for i in range(count))
+    return f'<A>{rows}<XCUIElementTypeButton label="{last}" x="0" y="0" width="9" height="9"/></A>'
+
+
+class WebDriverAgentTest(unittest.TestCase):
+    def setUp(self):
+        self.s = backend.WdaBackendSession("U")
+        self.s._wda = mock.Mock(lost=False, base="http://127.0.0.1:1")
+
+    def screen(self, xml):
+        self.s._wda._request.return_value = {"value": xml}
+
+    def test_a_button_far_down_has_not_disappeared(self):
+        self.screen(source(250))
+        self.assertTrue(self.s.wait_for(text="Loading")["ok"])
+        for xml in (source(250), "<broken", ""):
+            self.screen(xml)
+            with self.assertRaises(WDAError):
+                self.s.wait_for(text="Loading", state="disappeared", timeout=0.5)
+        self.screen(source(250, "Done"))
+        self.assertTrue(self.s.wait_for(text="Loading", state="disappeared")["ok"])
+        self.assertEqual(self.s.list_elements(limit=9).truncated, "limit")
+        self.assertIsNone(self.s.list_elements(limit=251).truncated)
+
+    def test_it_connects_again_after_webdriveragent_has_ended(self):
+        old = self.s._wda
+        with mock.patch.object(usb, "wda_ready", return_value=True) as ready:
+            self.s.connect()
+            self.assertFalse(ready.called)  # all is well: nothing is asked
+            old.lost = True
+            self.s.connect()  # it answers again
+        self.assertIs(self.s._wda, old)
+        with mock.patch.object(usb, "wda_ready", return_value=False), \
+                mock.patch.object(usb, "list_devices", return_value=[{"Identifier": "U"}]), \
+                mock.patch.object(usb, "UsbSession") as session, mock.patch.object(backend, "WDA") as new:
+            session.return_value.udid, session.return_value.device = "U", {}
+            self.s.connect()
+            self.assertIs(self.s._wda, new.return_value)
+            new.return_value.lost = False
+            session.return_value.check.side_effect = usb.UsbError("WebDriverAgent stopped")  # its process has ended
+            self.s.connect()
+            self.assertEqual(session.call_count, 2)
+        old.close.assert_called_once()
+
+
 class CliTests(unittest.TestCase):
     def setUp(self):
         self.mock = MockWDA()
